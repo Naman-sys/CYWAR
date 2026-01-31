@@ -122,6 +122,16 @@ export async function registerRoutes(
           {
             role: "system",
             content: `You are an expert AI fake news detector. Analyze the following news text or headline. 
+
+            CRITICAL EVALUATION STEPS:
+            1. Determine if the input is meaningful news content.
+               - If it's a trivial fact, generic statement, lacks a news event/claim, contains fewer than 6 meaningful words, or lacks any reference to a claim/announcement/source:
+                 - Verdict must be "Suspicious" (uncertainty).
+                 - Confidence must be between 40-55%.
+                 - Explanation must mention low informational value or lack of verifiable claim.
+            2. For legitimate news claims:
+               - Only allow confidence above 85% if the text resembles a real news claim, contains reporting language (e.g., announced, reported, confirmed), and is verifiable/falsifiable.
+
             Return a JSON object with:
             - label: "Real", "Fake", or "Suspicious"
             - confidence: number between 0 and 100
@@ -137,9 +147,18 @@ export async function registerRoutes(
       const result = JSON.parse(response.choices[0].message.content || "{}");
       
       // Fallback if parsing fails
-      const label = result.label || "Suspicious";
-      const confidence = result.confidence || 0;
-      const explanation = result.explanation || "Could not determine.";
+      let label = result.label || "Suspicious";
+      let confidence = result.confidence || 0;
+      let explanation = result.explanation || "Could not determine.";
+
+      // Force logic constraints from prompt instructions to ensure model follows strictly
+      const words = text.trim().split(/\s+/);
+      const isMeaningless = words.length < 6;
+      
+      if (isMeaningless) {
+        label = "Suspicious";
+        confidence = Math.min(Math.max(confidence, 40), 55);
+      }
 
       // Save to database only if user is logged in
       const userId = req.session.userId || null; // null for Guest
